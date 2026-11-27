@@ -1,0 +1,14 @@
+{
+  "schema": 1,
+  "note": "Expected fragments + timeouts per verify_all.sh item. Kept as data so a future change to an expectation is a diff in this file, not an edit buried in the script.",
+  "items": [
+    { "name": "wasm_freshness",  "expect": "emu.wasm newer than newest src/*.c", "timeout_s": 5 },
+    { "name": "clean_rebuild",   "expect": "imports: 0",                        "timeout_s": 180 },
+    { "name": "boot_chain_M1M2", "expect": ["[Stage1] Loading Stage2 from disk...", "[Stage1] Stage2 loaded, jumping...", "[Stage2] Two-stage bootloader -> C++ kernel", "[Stage2] Kernel loaded, switching to 32-bit PM..."], "timeout_s": 120 },
+    { "name": "net_nettest",     "expect": "bridge unit behaviour",             "timeout_s": 60 },
+    { "name": "net_nic_tx",      "expect": "aa bb cc dd ee ff 00 11",           "timeout_s": 60 },
+    { "name": "net_nic_rx",      "expect": "01 48 2e 00 52 54",                 "timeout_s": 60 },
+    { "name": "net_nic_dma",     "expect": "11 22 33 44",                      "timeout_s": 60 },
+    { "name": "boot_now",        "expect": "steps= report",                     "timeout_s": 120 }
+  ]
+}

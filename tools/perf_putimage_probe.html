@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>PERF putImageData probe</title>
+<style>body{font:12px ui-monospace,monospace;background:#111;color:#ddd;margin:0;padding:8px}</style>
+</head><body>
+<pre id="out">running</pre>
+<script>
+// task-33: measure the browser-side cost that Node cannot measure.
+// Self-contained: no fetch, no wasm, no server. Mirrors main.js's canvas setup.
+var W=1024,H=768,N=W*H,L=[];
+function say(s){ L.push(s); document.getElementById('out').textContent=L.join('\n'); console.log(s); }
+function stats(a){ var s=a.slice().sort(function(x,y){return x-y;});
+  function q(p){ return s[Math.min(s.length-1,Math.floor(s.length*p))]; }
+  var sum=0; for(var i=0;i<a.length;i++) sum+=a[i];
+  return {n:a.length,p50:q(0.5),p95:q(0.95),p99:q(0.99),max:s[s.length-1],mean:sum/a.length}; }
+function fmt(name,t){ return 'RESULT '+name+' n='+t.n+' p50='+t.p50.toFixed(3)+' p95='+t.p95.toFixed(3)+' p99='+t.p99.toFixed(3)+' max='+t.max.toFixed(3)+' mean='+t.mean.toFixed(3); }
+function convOld(src,px){ for(var i=0,s=0,d=0;i<N;i++,s+=4,d+=4){ px[d]=src[s+2]; px[d+1]=src[s+1]; px[d+2]=src[s]; } }
+function convNew(src32,px){ var d32=new Uint32Array(px.buffer,px.byteOffset,N);
+  for(var i=0;i<N;i++){ var v=src32[i]; d32[i]=(0xFF000000|((v>>>16)&0xFF)|(v&0xFF00)|((v&0xFF)<<16))>>>0; } }
+
+function run(){
+  var cv=document.getElementById('cv')||document.createElement('canvas');
+  cv.width=W; cv.height=H; cv.style.display='none'; document.body.appendChild(cv);
+  var ctx=cv.getContext('2d',{alpha:false});
+  var img=ctx.createImageData(W,H), px=img.data;
+  for(var i=3;i<px.length;i+=4) px[i]=255;                  // same as main.js initCanvas
+  var srcBuf=new Uint8Array(N*4);
+  for(var i2=0;i2<N;i2++){ var t=(i2*2654435761)>>>0;      // pseudo-random BGRX payload
+    srcBuf[i2*4]=t&0xFF; srcBuf[i2*4+1]=(t>>>8)&0xFF; srcBuf[i2*4+2]=(t>>>16)&0xFF; srcBuf[i2*4+3]=(t>>>24)&0xFF; }
+  var src32=new Uint32Array(srcBuf.buffer,0,N);
+
+  // correctness cross-check in-browser
+  var A=new Uint8ClampedArray(N*4), B=new Uint8ClampedArray(N*4);
+  for(var i3=3;i3<A.length;i3+=4){ A[i3]=255; B[i3]=255; }
+  convOld(srcBuf,A); convNew(src32,B);
+  var mm=0; for(var i4=0;i4<A.length;i4++) if(A[i4]!==B[i4]) mm++;
+  say('CHECK equivalence in-browser mismatching bytes = '+mm);
+  say('UA '+navigator.userAgent);
+
+  for(var w=0;w<20;w++){ convNew(src32,px); ctx.putImageData(img,0,0); }   // warm up
+
+  var R=240, tPut=[],tOld=[],tNew=[],tOldPut=[],tNewPut=[];
+  for(var k=0;k<R;k++){
+    var a=performance.now(); ctx.putImageData(img,0,0); tPut.push(performance.now()-a);
+    a=performance.now(); convOld(srcBuf,px); tOld.push(performance.now()-a);
+    a=performance.now(); convNew(src32,px); tNew.push(performance.now()-a);
+    a=performance.now(); convOld(srcBuf,px); ctx.putImageData(img,0,0); tOldPut.push(performance.now()-a);
+    a=performance.now(); convNew(src32,px); ctx.putImageData(img,0,0); tNewPut.push(performance.now()-a);
+  }
+  say(fmt('putImageData_only', stats(tPut.slice(5))));
+  say(fmt('convert_old_only', stats(tOld.slice(5))));
+  say(fmt('convert_new_only', stats(tNew.slice(5))));
+  say(fmt('convertOLD_plus_put', stats(tOldPut.slice(5))));
+  say(fmt('convertNEW_plus_put', stats(tNewPut.slice(5))));
+  say('DONE');
+}
+try{ run(); }catch(e){ say('ERROR '+e.message); }
+</script>
+</body></html>
